@@ -22,7 +22,7 @@ Hoy la coordinación de estos espacios depende de correos, mensajes y de una sol
 10. [Cómo ejecutar el proyecto](#10-cómo-ejecutar-el-proyecto)
 11. [Cuentas y datos de prueba](#11-cuentas-y-datos-de-prueba)
 12. [Pruebas unitarias](#12-pruebas-unitarias)
-13. [APK firmado](#13-apk-firmado)
+13. [APK y App Bundle firmados](#13-apk-y-app-bundle-firmados)
 14. [Evidencia de trabajo colaborativo](#14-evidencia-de-trabajo-colaborativo)
 15. [Cumplimiento de la evaluación](#15-cumplimiento-de-la-evaluación)
 16. [Supuestos y limitaciones](#16-supuestos-y-limitaciones)
@@ -33,8 +33,8 @@ Hoy la coordinación de estos espacios depende de correos, mensajes y de una sol
 
 | Integrante | Responsabilidad principal |
 |---|---|
-| **[Completar: nombre 1]** | [Completar] |
-| **[Completar: nombre 2]** | [Completar] |
+| **[Completar: nombre 1]** | Arquitectura móvil, UI en Jetpack Compose, reglas de negocio y pruebas unitarias |
+| **[Completar: nombre 2]** | Microservicios Node.js/Express + SQLite, integración Retrofit/caché local, firma de release (APK/AAB) y despliegue |
 
 - **Nombre de la app:** reservaEspacios
 - **Repositorio:** [Completar: enlace a GitHub]
@@ -114,7 +114,7 @@ Los límites se muestran en el formulario de solicitud («Tu perfil»), el calen
 | Recursos nativos | Cámara, notificaciones, intents del sistema (calendario y compartir) |
 | Backend | Node.js 22.5+ · Express 4 · SQLite (`node:sqlite`) — 3 microservicios |
 | API externa | [Nager.Date](https://date.nager.at) (feriados públicos) |
-| Build | Android Gradle Plugin 9.3.0 · `minSdk` 26 · `compileSdk` 37 |
+| Build | Android Gradle Plugin 9.3.0 · `minSdk` 26 · `compileSdk` 37 · `versionCode` 1 (`1.0`) |
 | Pruebas | JUnit 4 · `kotlinx-coroutines-test` |
 
 ---
@@ -123,7 +123,7 @@ Los límites se muestran en el formulario de solicitud («Tu perfil»), el calen
 
 Patrón **MVVM** por capas. La interfaz no contiene reglas: solo muestra el estado y envía eventos.
 
-```
+```text
                        ┌──────── ReservaApp (Android) ────────────────────────────────┐
 Pantalla (Compose) ─evento─▶ ViewModel ─▶ Repositorio (interfaz) ─▶ Remote*Repository ─┼─HTTP─▶ microservicios
         ▲                       │                                          │             │
@@ -139,7 +139,7 @@ Pantalla (Compose) ─evento─▶ ViewModel ─▶ Repositorio (interfaz) ─�
 
 ### Código fuente de la app móvil
 
-```
+```text
 app/src/main/java/com/example/reservaespacios/
 ├── ReservaApp.kt, MainActivity.kt, AppContainer.kt
 ├── model/            User, Space, Equipment, Reservation, AcademicClass, Holiday y RolePolicy (privilegios por perfil)
@@ -163,7 +163,7 @@ app/src/main/java/com/example/reservaespacios/
 
 ### Código fuente de los microservicios
 
-```
+```text
 backend/
 ├── auth-service/          puerto 3001 · usuarios, sesión, recuperación de contraseña, perfil   (auth.db)
 ├── spaces-service/        puerto 3002 · espacios, equipamiento y planificación académica        (spaces.db)
@@ -267,7 +267,7 @@ Todos los errores responden `{"message": "..."}` con el código HTTP correspondi
 
 **Jerarquía de excepciones** (`data/AppException.kt`)
 
-```
+```text
 AppException
 ├── NetworkException            sin conexión / servidor caído
 └── ApiException(code)          el servidor respondió con un error HTTP
@@ -300,10 +300,10 @@ Cada servicio crea su base de datos (`*.db`) y la llena con datos de ejemplo la 
 
 ### 2) App Android
 
-**Requisitos:** Android Studio reciente (compatible con AGP 9.3.0), **JDK 17 o superior** (sirve el que trae Android Studio), Android SDK 37 y un emulador o dispositivo con **Android 8.0 (API 26) o superior**.
+**Requisitos:** Android Studio reciente (compatible con AGP 9.3.0), **JDK 17 o superior** (usar el JetBrains Runtime `jbr` integrado en Android Studio), Android SDK 37 y un emulador o dispositivo con **Android 8.0 (API 26) o superior**.
 
 1. Clona el repositorio y ábrelo en **Android Studio** (*File ▸ Open*). Espera a que termine la sincronización de Gradle.
-2. **Con los microservicios ya corriendo**, elige un emulador y presiona **Run ▸ Run 'app'**.
+2. **Con los microservicios ya corriendo**, elige un emulador o dispositivo físico y presiona **Run ▸ Run 'app'**.
 
 También por terminal: `./gradlew installDebug` (instala) y `./gradlew testDebugUnitTest` (pruebas).
 
@@ -311,8 +311,8 @@ También por terminal: `./gradlew installDebug` (instala) y `./gradlew testDebug
 
 En `data/remote/ApiClient.kt` hay una sola constante, `BACKEND_HOST`:
 
-- **Emulador de Android Studio:** `"10.0.2.2"` (valor por defecto; es el «localhost» del computador visto desde el emulador).
-- **Celular real:** la IP de tu computador en la misma red Wi-Fi (por ejemplo `"192.168.1.50"`). El computador debe permitir conexiones entrantes a los puertos 3001–3003.
+- **Emulador de Android Studio:** `"10.0.2.2"` (es el «localhost» del computador visto desde el emulador).
+- **Celular real:** la IP de tu computador en la misma red Wi-Fi (por ejemplo `"192.168.100.11"`). El computador debe permitir conexiones entrantes a los puertos 3001–3003.
 - **Servicios publicados** (Render, Railway…): cambia también las URLs a `https`.
 
 > Si ves «No hay conexión con el servidor», revisa que los tres servicios estén corriendo y que `BACKEND_HOST` sea el correcto.
@@ -374,15 +374,14 @@ Las reglas de negocio que viven en el servidor se verificaron con un script de i
 
 ---
 
-## 13. APK firmado
+## 13. APK y App Bundle firmados
 
-> **[Completar]** — esta sección debe completarla el equipo al generar el APK.
+Los artefactos de lanzamiento (`release`) se generan firmados con clave privada (Keystore `.jks`) desde Android Studio (*Build ▸ Generate Signed App Bundle / APK*) definiendo `versionCode = 1` y `versionName = "1.0"` en `app/build.gradle.kts`:
 
-- **APK firmado:** `[Completar: ruta del .apk en el repositorio]`
-- **Archivo `.jks`:** `[Completar: ruta del keystore en el repositorio]`
-- **Configuración de firma:** `[Completar: bloque signingConfigs en app/build.gradle.kts]`
-
-Pasos: *Build ▸ Generate Signed App Bundle / APK ▸ APK*, crear o elegir el `.jks`, y seleccionar la variante `release`.
+- **APK firmado (`release`):** `app/release/app-release.apk`
+- **Android App Bundle firmado (`release`):** `app/release/app-release.aab`
+- **Almacén de claves (Keystore):** `reservaespacios-key.jks` *(respaldado de forma segura fuera del control de versiones por seguridad)*
+- **Configuración de compilación (`app/build.gradle.kts`):** variante `release` con optimización habilitada para paquetes `androidx.**`, `kotlin.**` y `kotlinx.**` junto con las reglas de conservación en `app/src/main/keepRules/rules.keep`.
 
 ---
 
@@ -414,7 +413,7 @@ Pasos: *Build ▸ Generate Signed App Bundle / APK ▸ APK*, crear o elegir el `
 | POO: clases, herencia, polimorfismo y excepciones | ✅ | Sección 9 |
 | Pruebas unitarias | ✅ | Sección 12 |
 | Almacenamiento local y externo diferenciados y justificados | ✅ | Sección 6 |
-| APK firmado + `.jks` | ⏳ | Sección 13 |
+| APK y AAB firmados + `.jks` | ✅ | Sección 13 |
 | GitHub + Trello con trabajo de ambos | ⏳ | Sección 14 |
 
 ---

@@ -9,7 +9,13 @@ android {
         version = release(37)
     }
 
-    defaultConfig { minSdk = 26 } // java.time requiere API 26+
+    defaultConfig {
+        applicationId = "com.example.reservaespacios"
+        minSdk = 24
+        targetSdk = 35
+        versionCode = 1
+        versionName = "1.0"
+    } // java.time requiere API 26+
     buildFeatures { compose = true }
 
     buildTypes {

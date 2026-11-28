@@ -30,10 +30,16 @@ import com.example.reservaespacios.ui.components.ValidatedTextField
 @Composable
 fun LoginRoute(
     onNavigateToRegister: () -> Unit,
+    onNavigateToForgot: () -> Unit,
     viewModel: LoginViewModel = viewModel()
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
-    LoginScreen(state = state, onEvent = viewModel::onEvent, onNavigateToRegister = onNavigateToRegister)
+    LoginScreen(
+        state = state,
+        onEvent = viewModel::onEvent,
+        onNavigateToRegister = onNavigateToRegister,
+        onNavigateToForgot = onNavigateToForgot
+    )
 }
 
 @Composable
@@ -41,6 +47,7 @@ fun LoginScreen(
     state: LoginUiState,
     onEvent: (LoginEvent) -> Unit,
     onNavigateToRegister: () -> Unit,
+    onNavigateToForgot: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     AuthLayout(subtitle = "RESERVA DE SALAS") {
@@ -81,6 +88,14 @@ fun LoginScreen(
             imeAction = ImeAction.Done,
             modifier = Modifier.fillMaxWidth()
         )
+
+        TextButton(
+            onClick = onNavigateToForgot,
+            colors = ButtonDefaults.textButtonColors(contentColor = colorResource(R.color.therion_teal)),
+            modifier = Modifier.align(Alignment.End)
+        ) {
+            Text("¿Olvidaste tu contraseña?", fontWeight = FontWeight.SemiBold)
+        }
 
         FormErrorMessage(state.submitError)
 

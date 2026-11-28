@@ -24,7 +24,13 @@ data class SpaceFormUiState(
     val errors: Map<SpaceField, String> = emptyMap(),
     val isSubmitting: Boolean = false,
     val isSubmitted: Boolean = false,
-    val submitError: String? = null
+    val submittedMessage: String = "",
+    val submitError: String? = null,
+    // Edición y eliminación de un espacio ya registrado
+    val editingId: Int? = null,
+    val originalPhotoPath: String? = null,
+    val deleting: Space? = null,
+    val feedback: String? = null
 ) {
     val isFormValid: Boolean get() = errors.isEmpty()
 
@@ -46,4 +52,10 @@ sealed interface SpaceFormEvent {
     data class RemoveEquipment(val index: Int) : SpaceFormEvent
     data object Submit : SpaceFormEvent
     data object SubmissionHandled : SpaceFormEvent
+    data class EditSpace(val space: Space) : SpaceFormEvent
+    data object CancelEdit : SpaceFormEvent
+    data class AskDelete(val space: Space) : SpaceFormEvent
+    data object ConfirmDelete : SpaceFormEvent
+    data object DismissDelete : SpaceFormEvent
+    data object FeedbackShown : SpaceFormEvent
 }

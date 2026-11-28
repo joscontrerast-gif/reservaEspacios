@@ -46,4 +46,21 @@ object AuthValidators {
 
     fun validateProfile(profile: UserProfile?): String? =
         if (profile == null) "Selecciona tu perfil" else null
+
+    /** Código de verificación de 6 dígitos que se pide al recuperar la contraseña. */
+    fun validateResetCode(value: String): String? {
+        val text = value.trim()
+        return when {
+            text.isEmpty() -> "Ingresa el código que recibiste"
+            text.length != 6 || text.any { !it.isDigit() } -> "El código tiene 6 dígitos"
+            else -> null
+        }
+    }
+
+    /** Al editar el perfil, la contraseña solo se cambia si la persona llenó alguno de los tres campos. */
+    fun wantsPasswordChange(current: String, new: String, confirm: String): Boolean =
+        current.isNotEmpty() || new.isNotEmpty() || confirm.isNotEmpty()
+
+    fun validateDifferentPassword(current: String, new: String): String? =
+        if (current.isNotEmpty() && current == new) "La nueva contraseña debe ser distinta a la actual" else null
 }

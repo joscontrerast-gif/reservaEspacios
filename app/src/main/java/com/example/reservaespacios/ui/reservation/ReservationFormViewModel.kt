@@ -1,8 +1,11 @@
 package com.example.reservaespacios.ui.reservation
 
+import kotlinx.coroutines.flow.launchIn
+import kotlinx.coroutines.flow.onEach
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.reservaespacios.AppContainer
+import com.example.reservaespacios.data.AppException
 import com.example.reservaespacios.data.HolidayRepository
 import com.example.reservaespacios.data.HolidayResult
 import com.example.reservaespacios.data.ReservationDraft
@@ -41,28 +44,22 @@ class ReservationFormViewModel(
 
     init {
         // La lista de espacios viene del repositorio: si el administrador crea uno, aparece aquí.
-        viewModelScope.launch {
-            spaceRepository.spaces.collect { spaces ->
-                update { state ->
-                    state.copy(
-                        spaces = spaces,
-                        space = state.space?.let { selected -> spaces.find { it.id == selected.id } }
-                    )
-                }
+        spaceRepository.spaces.onEach { spaces ->
+            update { state ->
+                state.copy(
+                    spaces = spaces,
+                    space = state.space?.let { selected -> spaces.find { it.id == selected.id } }
+                )
             }
-        }
+        }.launchIn(viewModelScope)
         // Los horarios académicos también: si el administrador agrega una clase, el formulario lo sabe.
-        viewModelScope.launch {
-            scheduleRepository.classes.collect { classes ->
-                update { it.copy(academicClasses = classes) }
-            }
-        }
+        scheduleRepository.classes
+            .onEach { classes -> update { it.copy(academicClasses = classes) } }
+            .launchIn(viewModelScope)
         // Cupo del perfil: se recalcula cada vez que cambian las reservas (enviar, aprobar, cancelar...).
-        viewModelScope.launch {
-            reservationRepository.reservations.collect { all ->
-                update { it.copy(activeRequests = activeFor(sessionStore.currentUser.value, all)) }
-            }
-        }
+        reservationRepository.reservations
+            .onEach { all -> update { it.copy(activeRequests = activeFor(sessionStore.currentUser.value, all)) } }
+            .launchIn(viewModelScope)
         viewModelScope.launch {
             val result = holidayRepository.getUpcomingHolidays()
             if (result is HolidayResult.Success) {
@@ -103,21 +100,26 @@ class ReservationFormViewModel(
         val attendees = state.attendees.trim().toIntOrNull() ?: return
 
         viewModelScope.launch {
-            update { it.copy(isSubmitting = true) }
-            reservationRepository.submit(
-                ReservationDraft(
-                    spaceId = space.id,
-                    spaceName = space.name,
-                    requesterId = user.id,
-                    requesterName = user.name,
-                    activity = state.activity.trim(),
-                    attendees = attendees,
-                    date = date,
-                    startTime = start,
-                    endTime = end
+            update { it.copy(isSubmitting = true, submitError = null) }
+            try {
+                reservationRepository.submit(
+                    ReservationDraft(
+                        spaceId = space.id,
+                        spaceName = space.name,
+                        requesterId = user.id,
+                        requesterName = user.name,
+                        activity = state.activity.trim(),
+                        attendees = attendees,
+                        date = date,
+                        startTime = start,
+                        endTime = end
+                    )
                 )
-            )
-            update { it.copy(isSubmitting = false, isSubmitted = true) }
+                update { it.copy(isSubmitting = false, isSubmitted = true) }
+            } catch (e: AppException) {
+                // El servidor también valida: si rechaza la solicitud, se muestra su mensaje.
+                update { it.copy(isSubmitting = false, submitError = e.userMessage) }
+            }
         }
     }
 

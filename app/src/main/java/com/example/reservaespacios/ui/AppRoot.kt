@@ -7,6 +7,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.reservaespacios.ui.auth.ForgotPasswordRoute
 import com.example.reservaespacios.ui.auth.LoginRoute
 import com.example.reservaespacios.ui.auth.RegisterRoute
 import com.example.reservaespacios.ui.home.HomeScreen
@@ -33,9 +34,13 @@ fun AppRoot(sessionViewModel: SessionViewModel = viewModel()) {
 @Composable
 private fun AuthFlow() {
     var showRegister by rememberSaveable { mutableStateOf(false) }
-    if (showRegister) {
-        RegisterRoute(onNavigateToLogin = { showRegister = false })
-    } else {
-        LoginRoute(onNavigateToRegister = { showRegister = true })
+    var showForgot by rememberSaveable { mutableStateOf(false) }
+    when {
+        showForgot -> ForgotPasswordRoute(onBack = { showForgot = false })
+        showRegister -> RegisterRoute(onNavigateToLogin = { showRegister = false })
+        else -> LoginRoute(
+            onNavigateToRegister = { showRegister = true },
+            onNavigateToForgot = { showForgot = true }
+        )
     }
 }

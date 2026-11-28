@@ -1,5 +1,7 @@
 package com.example.reservaespacios.ui.agenda
 
+import kotlinx.coroutines.flow.launchIn
+import kotlinx.coroutines.flow.onEach
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.reservaespacios.AppContainer
@@ -20,10 +22,8 @@ class AgendaViewModel(
     val uiState: StateFlow<AgendaUiState> = _uiState.asStateFlow()
 
     init {
-        viewModelScope.launch {
-            reservationRepository.reservations.collect { all ->
-                _uiState.value = AgendaUiState(ReservationRules.upcomingApproved(all, LocalDate.now()))
-            }
-        }
+        reservationRepository.reservations
+            .onEach { all -> _uiState.value = AgendaUiState(ReservationRules.upcomingApproved(all, LocalDate.now())) }
+            .launchIn(viewModelScope)
     }
 }

@@ -1,12 +1,16 @@
 package com.example.reservaespacios.ui.spaces
 
+import kotlinx.coroutines.flow.launchIn
+import kotlinx.coroutines.flow.onEach
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.reservaespacios.AppContainer
+import com.example.reservaespacios.data.SpaceDeleteResult
 import com.example.reservaespacios.data.SpaceRepository
 import com.example.reservaespacios.data.SpaceSaveResult
 import com.example.reservaespacios.model.Equipment
 import com.example.reservaespacios.model.EquipmentStatus
+import com.example.reservaespacios.model.Space
 import com.example.reservaespacios.nativeres.PhotoStorage
 import com.example.reservaespacios.validation.SpaceValidators
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -24,11 +28,9 @@ class SpaceFormViewModel(
 
     init {
         // Mantiene al día el listado de espacios registrados (y la validación de código duplicado).
-        viewModelScope.launch {
-            spaceRepository.spaces.collect { spaces ->
-                update { it.copy(registeredSpaces = spaces) }
-            }
-        }
+        spaceRepository.spaces
+            .onEach { spaces -> update { it.copy(registeredSpaces = spaces) } }
+            .launchIn(viewModelScope)
     }
 
     fun onEvent(event: SpaceFormEvent) {
@@ -43,17 +45,65 @@ class SpaceFormViewModel(
             is SpaceFormEvent.EquipmentStatusSelected -> update { it.copy(equipmentStatus = event.status) }
             SpaceFormEvent.AddEquipment -> addEquipment()
             is SpaceFormEvent.PhotoTaken -> {
-                PhotoStorage.delete(_uiState.value.photoPath) // reemplaza la foto anterior
+                discardUnsavedPhoto() // reemplaza la foto anterior
                 update { it.copy(photoPath = event.path) }
             }
             SpaceFormEvent.PhotoRemoved -> {
-                PhotoStorage.delete(_uiState.value.photoPath)
+                discardUnsavedPhoto()
                 update { it.copy(photoPath = null) }
             }
             is SpaceFormEvent.RemoveEquipment ->
                 update { state -> state.copy(equipment = state.equipment.filterIndexed { i, _ -> i != event.index }) }
             SpaceFormEvent.Submit -> submit()
             SpaceFormEvent.SubmissionHandled -> update { it.copy(isSubmitted = false) }
+            is SpaceFormEvent.EditSpace -> startEditing(event.space)
+            SpaceFormEvent.CancelEdit -> {
+                discardUnsavedPhoto()
+                _uiState.value = initialState()
+            }
+            is SpaceFormEvent.AskDelete -> update { it.copy(deleting = event.space) }
+            SpaceFormEvent.DismissDelete -> update { it.copy(deleting = null) }
+            SpaceFormEvent.ConfirmDelete -> deleteSpace()
+            SpaceFormEvent.FeedbackShown -> update { it.copy(feedback = null) }
+        }
+    }
+
+    /** Carga un espacio ya registrado en el formulario para modificarlo. */
+    private fun startEditing(space: Space) {
+        discardUnsavedPhoto()
+        _uiState.value = validate(
+            SpaceFormUiState(
+                registeredSpaces = _uiState.value.registeredSpaces,
+                code = space.code,
+                name = space.name,
+                capacity = space.capacity.toString(),
+                location = space.location,
+                equipment = space.equipment,
+                photoPath = space.photoPath,
+                originalPhotoPath = space.photoPath,
+                editingId = space.id
+            )
+        )
+    }
+
+    /** Borra del teléfono una foto recién tomada que no se guardó; la foto original del espacio se respeta. */
+    private fun discardUnsavedPhoto() {
+        val state = _uiState.value
+        if (state.photoPath != state.originalPhotoPath) PhotoStorage.delete(state.photoPath)
+    }
+
+    private fun deleteSpace() {
+        val space = _uiState.value.deleting ?: return
+        viewModelScope.launch {
+            when (val result = spaceRepository.deleteSpace(space.id)) {
+                SpaceDeleteResult.Success -> {
+                    PhotoStorage.delete(space.photoPath)
+                    if (_uiState.value.editingId == space.id) _uiState.value = initialState()
+                    update { it.copy(deleting = null, feedback = "Espacio eliminado.") }
+                }
+                // Por ejemplo: tiene clases o reservas vigentes. El servidor explica el motivo.
+                is SpaceDeleteResult.Failure -> update { it.copy(deleting = null, feedback = result.message) }
+            }
         }
     }
 
@@ -83,19 +133,39 @@ class SpaceFormViewModel(
         val state = _uiState.value
         if (!state.isFormValid) return
 
+        val editingId = state.editingId
         viewModelScope.launch {
             update { it.copy(isSubmitting = true, submitError = null) }
-            val result = spaceRepository.addSpace(
-                code = state.code,
-                name = state.name,
-                capacity = state.capacity.trim().toInt(), // ya validado
-                location = state.location,
-                equipment = state.equipment,
-                photoPath = state.photoPath
-            )
+            val capacity = state.capacity.trim().toInt() // ya validado
+            val result = if (editingId == null) {
+                spaceRepository.addSpace(
+                    code = state.code,
+                    name = state.name,
+                    capacity = capacity,
+                    location = state.location,
+                    equipment = state.equipment,
+                    photoPath = state.photoPath
+                )
+            } else {
+                spaceRepository.updateSpace(
+                    id = editingId,
+                    code = state.code,
+                    name = state.name,
+                    capacity = capacity,
+                    location = state.location,
+                    equipment = state.equipment,
+                    photoPath = state.photoPath
+                )
+            }
             when (result) {
                 // Formulario limpio + aviso de éxito (la pantalla muestra el mensaje y baja la bandera)
-                is SpaceSaveResult.Success -> _uiState.value = initialState().copy(isSubmitted = true)
+                is SpaceSaveResult.Success -> {
+                    if (editingId != null && state.originalPhotoPath != state.photoPath) {
+                        PhotoStorage.delete(state.originalPhotoPath) // la foto anterior ya no se usa
+                    }
+                    val message = if (editingId == null) "Espacio registrado correctamente." else "Espacio actualizado correctamente."
+                    _uiState.value = initialState().copy(isSubmitted = true, submittedMessage = message)
+                }
                 is SpaceSaveResult.Failure ->
                     update { it.copy(isSubmitting = false, submitError = result.message) }
             }
@@ -110,7 +180,11 @@ class SpaceFormViewModel(
     }
 
     private fun validate(state: SpaceFormUiState): SpaceFormUiState {
-        val existingCodes = state.registeredSpaces.map { it.code.trim().uppercase() }.toSet()
+        // Al editar, el código del propio espacio no cuenta como duplicado.
+        val existingCodes = state.registeredSpaces
+            .filter { it.id != state.editingId }
+            .map { it.code.trim().uppercase() }
+            .toSet()
         val errors = buildMap {
             SpaceValidators.validateCode(state.code, existingCodes)?.let { put(SpaceField.CODE, it) }
             SpaceValidators.validateName(state.name)?.let { put(SpaceField.NAME, it) }

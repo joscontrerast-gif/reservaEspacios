@@ -6,7 +6,7 @@ import com.example.reservaespacios.AppContainer
 import com.example.reservaespacios.data.AuthRepository
 import com.example.reservaespacios.data.AuthResult
 import com.example.reservaespacios.data.SessionStore
-import com.example.reservaespacios.data.local.AppPreferences
+import com.example.reservaespacios.data.local.UserPreferences
 import com.example.reservaespacios.validation.AuthValidators
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -17,7 +17,7 @@ import kotlinx.coroutines.launch
 class LoginViewModel(
     private val authRepository: AuthRepository = AppContainer.authRepository,
     private val sessionStore: SessionStore = AppContainer.sessionStore,
-    private val preferences: AppPreferences = AppContainer.preferences
+    private val preferences: UserPreferences = AppContainer.preferences
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(initialState())

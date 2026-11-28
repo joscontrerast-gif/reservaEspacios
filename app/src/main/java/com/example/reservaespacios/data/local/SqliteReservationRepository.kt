@@ -4,6 +4,7 @@ import android.content.ContentValues
 import androidx.core.content.contentValuesOf
 import com.example.reservaespacios.data.ReservationActionResult
 import com.example.reservaespacios.data.ReservationDraft
+import com.example.reservaespacios.data.ReservationLocalStore
 import com.example.reservaespacios.data.ReservationRepository
 import com.example.reservaespacios.model.Reservation
 import com.example.reservaespacios.model.ReservationStatus
@@ -24,7 +25,8 @@ import kotlinx.coroutines.withContext
  * status_notified: 1 = el solicitante ya fue avisado del estado actual; 0 = falta avisarle.
  * Al aprobar/rechazar pasa a 0; la app muestra la notificación cuando el solicitante inicia sesión.
  */
-class SqliteReservationRepository(private val helper: AppDatabaseHelper) : ReservationRepository {
+class SqliteReservationRepository(private val helper: AppDatabaseHelper) :
+    ReservationRepository, ReservationLocalStore {
 
     private val _reservations = MutableStateFlow<List<Reservation>>(emptyList())
     override val reservations: StateFlow<List<Reservation>> = _reservations.asStateFlow()
@@ -156,6 +158,63 @@ class SqliteReservationRepository(private val helper: AppDatabaseHelper) : Reser
             "SELECT COUNT(*) FROM reservations WHERE status = ?",
             arrayOf(ReservationStatus.PENDING.name)
         ).use { c -> if (c.moveToFirst()) c.getInt(0) else 0 }
+    }
+
+    // --- caché de reservas del servidor ---
+
+    override suspend fun loadCached(): List<Reservation> = withContext(Dispatchers.IO) { loadAll() }
+
+    /**
+     * Reemplaza las reservas guardadas por las del servidor, conservando sus ids.
+     * status_notified solo existe en el teléfono, así que se decide aquí comparando con lo que ya había:
+     *  - reserva nueva para esta caché → 1 (no avisar de algo que nunca se vio pendiente);
+     *  - mismo estado que antes → se conserva;
+     *  - pasó a aprobada o rechazada → 0 (hay que avisar al solicitante);
+     *  - cualquier otro cambio (por ejemplo, cancelada) → 1.
+     */
+    override suspend fun saveCache(items: List<Reservation>) {
+        withContext(Dispatchers.IO) {
+            val db = helper.writableDatabase
+            db.beginTransaction()
+            try {
+                val before = mutableMapOf<Int, Pair<String, Int>>()
+                db.rawQuery("SELECT id, status, status_notified FROM reservations", null).use { c ->
+                    while (c.moveToNext()) before[c.getInt(0)] = c.getString(1) to c.getInt(2)
+                }
+                db.delete("reservations", null, null)
+                items.forEach { r ->
+                    val previous = before[r.id]
+                    val notified = when {
+                        previous == null -> 1
+                        previous.first == r.status.name -> previous.second
+                        r.status == ReservationStatus.APPROVED || r.status == ReservationStatus.REJECTED -> 0
+                        else -> 1
+                    }
+                    db.insert(
+                        "reservations", null,
+                        contentValuesOf(
+                            "id" to r.id,
+                            "space_id" to r.spaceId,
+                            "space_name" to r.spaceName,
+                            "requester_id" to r.requesterId,
+                            "requester_name" to r.requesterName,
+                            "activity" to r.activity,
+                            "attendees" to r.attendees,
+                            "date" to r.date.toString(),
+                            "start_time" to r.startTime.toString(),
+                            "end_time" to r.endTime.toString(),
+                            "status" to r.status.name,
+                            "rejection_reason" to r.rejectionReason,
+                            "status_notified" to notified
+                        )
+                    )
+                }
+                db.setTransactionSuccessful()
+            } finally {
+                db.endTransaction()
+            }
+            _reservations.value = loadAll()
+        }
     }
 
     // --- internos ---

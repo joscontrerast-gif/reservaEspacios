@@ -1,5 +1,7 @@
 package com.example.reservaespacios.ui.review
 
+import kotlinx.coroutines.flow.launchIn
+import kotlinx.coroutines.flow.onEach
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.reservaespacios.AppContainer
@@ -21,11 +23,9 @@ class ReviewViewModel(
     val uiState: StateFlow<ReviewUiState> = _uiState.asStateFlow()
 
     init {
-        viewModelScope.launch {
-            reservationRepository.reservations.collect { reservations ->
-                _uiState.update { it.copy(reservations = reservations) }
-            }
-        }
+        reservationRepository.reservations
+            .onEach { reservations -> _uiState.update { it.copy(reservations = reservations) } }
+            .launchIn(viewModelScope)
     }
 
     fun onEvent(event: ReviewEvent) {

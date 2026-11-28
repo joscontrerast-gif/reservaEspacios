@@ -1,5 +1,7 @@
 package com.example.reservaespacios.ui.myreservations
 
+import kotlinx.coroutines.flow.launchIn
+import kotlinx.coroutines.flow.onEach
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.reservaespacios.AppContainer
@@ -26,14 +28,12 @@ class MyReservationsViewModel(
     init {
         // Combina DOS fuentes de estado: todas las reservas + quién tiene la sesión iniciada.
         // Cuando el administrador aprueba o rechaza, esta lista se actualiza sola.
-        viewModelScope.launch {
-            combine(reservationRepository.reservations, sessionStore.currentUser) { all, user ->
-                if (user == null) emptyList()
-                else all.filter { it.requesterId == user.id }.sortedByDescending { it.id }
-            }.collect { mine ->
-                _uiState.update { it.copy(reservations = mine) }
-            }
-        }
+        combine(reservationRepository.reservations, sessionStore.currentUser) { all, user ->
+            if (user == null) emptyList()
+            else all.filter { it.requesterId == user.id }.sortedByDescending { it.id }
+        }.onEach { mine ->
+            _uiState.update { it.copy(reservations = mine) }
+        }.launchIn(viewModelScope)
     }
 
     fun onEvent(event: MyReservationsEvent) {

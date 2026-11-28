@@ -27,7 +27,9 @@ data class ReservationFormUiState(
     /** Solicitudes activas del usuario (pendientes o aprobadas futuras). */
     val activeRequests: Int = 0,
     /** Error general del perfil (no pertenece a un campo): se alcanzó el máximo de solicitudes activas. */
-    val limitError: String? = null
+    val limitError: String? = null,
+    /** Error del servidor al enviar (sin conexión, regla del perfil, choque con una clase...). */
+    val submitError: String? = null
 ) {
     val isFormValid: Boolean get() = errors.isEmpty() && limitError == null
 

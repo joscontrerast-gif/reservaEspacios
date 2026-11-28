@@ -52,4 +52,6 @@ class RemoteHolidayRepository(
     )
 }
 
-class HolidayHttpException(val code: Int) : Exception("HTTP $code")
+/** Error HTTP de la API de feriados: hereda de [ApiException], así que comparte la jerarquía de errores de la app. */
+class HolidayHttpException(code: Int) :
+    ApiException(code, "El servicio de feriados respondió con error $code.")

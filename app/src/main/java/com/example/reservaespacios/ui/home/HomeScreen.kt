@@ -1,6 +1,7 @@
 package com.example.reservaespacios.ui.home
 
 import android.app.Activity
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -35,6 +36,7 @@ import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.MeetingRoom
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -71,6 +73,7 @@ import com.example.reservaespacios.ui.agenda.AgendaRoute
 import com.example.reservaespacios.ui.holidays.HolidaysRoute
 import com.example.reservaespacios.ui.myreservations.MyReservationsRoute
 import com.example.reservaespacios.ui.myreservations.MyReservationsViewModel
+import com.example.reservaespacios.ui.profile.ProfileRoute
 import com.example.reservaespacios.ui.reservation.ReservationFormRoute
 import com.example.reservaespacios.ui.review.ReviewRoute
 import com.example.reservaespacios.ui.review.ReviewViewModel
@@ -101,6 +104,7 @@ fun HomeScreen(
     modifier: Modifier = Modifier
 ) {
     NotificationsOnLogin(user)
+    SyncEffect(user) // sincroniza con los microservicios mientras la app está visible
 
     // Los privilegios salen de la política del perfil, no de preguntar "¿es admin? ¿es docente?"
     val policy = remember(user.profile) { RolePolicy.of(user.profile) }
@@ -112,6 +116,7 @@ fun HomeScreen(
     }
     var selectedTab by rememberSaveable { mutableStateOf(0) }
     var menuOpen by remember { mutableStateOf(false) }
+    var showProfile by rememberSaveable { mutableStateOf(false) }
 
     val view = LocalView.current
     DisposableEffect(Unit) {
@@ -120,6 +125,13 @@ fun HomeScreen(
         val previous = controller?.isAppearanceLightStatusBars
         controller?.isAppearanceLightStatusBars = false
         onDispose { controller?.isAppearanceLightStatusBars = previous ?: true }
+    }
+
+    // Editar perfil: reemplaza la pantalla principal; el botón atrás del teléfono también vuelve.
+    if (showProfile) {
+        BackHandler { showProfile = false }
+        ProfileRoute(user = user, onBack = { showProfile = false })
+        return
     }
 
     Column(modifier = modifier.fillMaxSize()) {
@@ -174,6 +186,16 @@ fun HomeScreen(
                     )
                 }
                 DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                    DropdownMenuItem(
+                        text = { Text("Editar perfil") },
+                        leadingIcon = {
+                            Icon(Icons.Filled.Person, contentDescription = null)
+                        },
+                        onClick = {
+                            menuOpen = false
+                            showProfile = true
+                        }
+                    )
                     DropdownMenuItem(
                         text = { Text("Cerrar sesión") },
                         leadingIcon = {

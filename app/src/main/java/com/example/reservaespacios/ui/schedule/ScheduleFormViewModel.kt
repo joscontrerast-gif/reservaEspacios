@@ -1,8 +1,11 @@
 package com.example.reservaespacios.ui.schedule
 
+import kotlinx.coroutines.flow.launchIn
+import kotlinx.coroutines.flow.onEach
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.reservaespacios.AppContainer
+import com.example.reservaespacios.data.AppException
 import com.example.reservaespacios.data.ClassDraft
 import com.example.reservaespacios.data.ScheduleRepository
 import com.example.reservaespacios.data.ScheduleSaveResult
@@ -25,19 +28,17 @@ class ScheduleFormViewModel(
     val uiState: StateFlow<ScheduleFormUiState> = _uiState.asStateFlow()
 
     init {
-        viewModelScope.launch {
-            spaceRepository.spaces.collect { spaces ->
-                update { state ->
-                    state.copy(
-                        spaces = spaces,
-                        space = state.space?.let { selected -> spaces.find { it.id == selected.id } }
-                    )
-                }
+        spaceRepository.spaces.onEach { spaces ->
+            update { state ->
+                state.copy(
+                    spaces = spaces,
+                    space = state.space?.let { selected -> spaces.find { it.id == selected.id } }
+                )
             }
-        }
-        viewModelScope.launch {
-            scheduleRepository.classes.collect { classes -> update { it.copy(classes = classes) } }
-        }
+        }.launchIn(viewModelScope)
+        scheduleRepository.classes
+            .onEach { classes -> update { it.copy(classes = classes) } }
+            .launchIn(viewModelScope)
     }
 
     fun onEvent(event: ScheduleFormEvent) {
@@ -96,8 +97,13 @@ class ScheduleFormViewModel(
 
     private fun removeClass(id: Int) {
         viewModelScope.launch {
-            scheduleRepository.removeClass(id)
-            update { it.copy(feedback = "Clase eliminada. El horario volvió a estar disponible.") }
+            val message = try {
+                scheduleRepository.removeClass(id)
+                "Clase eliminada. El horario volvió a estar disponible."
+            } catch (e: AppException) {
+                e.userMessage
+            }
+            update { it.copy(feedback = message) }
         }
     }
 

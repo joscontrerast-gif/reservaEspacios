@@ -211,6 +211,7 @@ fun ReservationFormScreen(
             AnimatedVisibility(visible = state.limitError != null) {
                 FormErrorMessage(state.limitError)
             }
+            FormErrorMessage(state.submitError)
 
             AuthButton(
                 text = "Enviar solicitud",

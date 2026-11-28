@@ -1,6 +1,6 @@
 package com.example.reservaespacios.data
 
-import com.example.reservaespacios.data.local.AppPreferences
+import com.example.reservaespacios.data.local.UserPreferences
 import com.example.reservaespacios.model.User
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -10,7 +10,7 @@ import kotlinx.coroutines.flow.asStateFlow
  * Única fuente de verdad de "quién está logueado". Toda la app lee de aquí.
  * Si recibe [AppPreferences], la sesión se guarda en el teléfono y se restaura al abrir la app.
  */
-class SessionStore(private val preferences: AppPreferences? = null) {
+class SessionStore(private val preferences: UserPreferences? = null) {
     private val _currentUser = MutableStateFlow<User?>(null)
     val currentUser: StateFlow<User?> = _currentUser.asStateFlow()
 
@@ -21,6 +21,11 @@ class SessionStore(private val preferences: AppPreferences? = null) {
     fun signIn(user: User) {
         _currentUser.value = user
         preferences?.sessionUserId = user.id
+    }
+
+    /** Actualiza los datos del usuario con sesión (por ejemplo, tras editar su perfil). */
+    fun updateUser(user: User) {
+        _currentUser.value = user
     }
 
     fun signOut() {

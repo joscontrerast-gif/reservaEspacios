@@ -21,12 +21,16 @@ sealed interface ScheduleSaveResult {
     data class Failure(val message: String) : ScheduleSaveResult
 }
 
-/** Contrato para la planificación académica. Hoy: FakeScheduleRepository; mañana, Room. */
+/** Contrato para la planificación académica. Implementaciones: RemoteScheduleRepository (app real) y FakeScheduleRepository (pruebas). */
 interface ScheduleRepository {
     val classes: StateFlow<List<AcademicClass>>
+
+    /** Vuelve a pedir los datos al servidor. Las implementaciones locales no necesitan hacer nada. */
+    suspend fun refresh() {}
 
     /** Falla si el espacio ya tiene una clase que se solapa ese día. */
     suspend fun addClass(draft: ClassDraft): ScheduleSaveResult
 
+    /** Lanza [AppException] si el servidor no pudo eliminarla (sin conexión, no existe, etc.). */
     suspend fun removeClass(id: Int)
 }

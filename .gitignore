@@ -13,3 +13,7 @@
 .externalNativeBuild
 .cxx
 local.properties
+
+# Backend (Node): dependencias y bases de datos (se regeneran al iniciar los servicios)
+node_modules/
+backend/**/*.db

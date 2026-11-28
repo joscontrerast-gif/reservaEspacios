@@ -29,6 +29,7 @@ import androidx.compose.material.icons.filled.Group
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.MeetingRoom
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -39,6 +40,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -112,10 +114,37 @@ fun SpaceFormScreen(
 
     LaunchedEffect(state.isSubmitted) {
         if (state.isSubmitted) {
+            val message = state.submittedMessage
             onEvent(SpaceFormEvent.SubmissionHandled)
             showForm = false
-            scope.launch { snackbarHostState.showSnackbar("Espacio registrado correctamente.") }
+            scope.launch { snackbarHostState.showSnackbar(message) }
         }
+    }
+
+    // Al pulsar «Editar» en un espacio, el formulario se abre con sus datos.
+    LaunchedEffect(state.editingId) {
+        if (state.editingId != null) showForm = true
+    }
+
+    LaunchedEffect(state.feedback) {
+        state.feedback?.let { message ->
+            onEvent(SpaceFormEvent.FeedbackShown)
+            scope.launch { snackbarHostState.showSnackbar(message) }
+        }
+    }
+
+    state.deleting?.let { space ->
+        AlertDialog(
+            onDismissRequest = { onEvent(SpaceFormEvent.DismissDelete) },
+            title = { Text("Eliminar espacio") },
+            text = { Text("¿Eliminar ${space.name} (${space.code})? Esta acción no se puede deshacer.") },
+            confirmButton = {
+                TextButton(onClick = { onEvent(SpaceFormEvent.ConfirmDelete) }) { Text("Eliminar") }
+            },
+            dismissButton = {
+                TextButton(onClick = { onEvent(SpaceFormEvent.DismissDelete) }) { Text("Cancelar") }
+            }
+        )
     }
 
     Scaffold(
@@ -152,10 +181,19 @@ fun SpaceFormScreen(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
-            state.registeredSpaces.forEach { space -> SpaceCard(space) }
+            state.registeredSpaces.forEach { space ->
+                SpaceCard(
+                    space = space,
+                    onEdit = { onEvent(SpaceFormEvent.EditSpace(space)) },
+                    onDelete = { onEvent(SpaceFormEvent.AskDelete(space)) }
+                )
+            }
 
             OutlinedButton(
-                onClick = { showForm = !showForm },
+                onClick = {
+                    if (showForm && state.editingId != null) onEvent(SpaceFormEvent.CancelEdit)
+                    showForm = !showForm
+                },
                 shape = RoundedCornerShape(50),
                 modifier = Modifier.fillMaxWidth()
             ) {
@@ -166,6 +204,14 @@ fun SpaceFormScreen(
 
             AnimatedVisibility(visible = showForm) {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    if (state.editingId != null) {
+                        Text(
+                            "Editando espacio",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
                     ValidatedTextField(
                         value = state.code,
                         onValueChange = { onEvent(SpaceFormEvent.CodeChanged(it)) },
@@ -285,10 +331,18 @@ fun SpaceFormScreen(
                     FormErrorMessage(state.submitError)
 
                     AuthButton(
-                        text = "Registrar espacio",
+                        text = if (state.editingId != null) "Guardar cambios" else "Registrar espacio",
                         onClick = { onEvent(SpaceFormEvent.Submit) },
                         isLoading = state.isSubmitting
                     )
+
+                    if (state.editingId != null) {
+                        OutlinedButton(
+                            onClick = { onEvent(SpaceFormEvent.CancelEdit) },
+                            shape = RoundedCornerShape(50),
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text("Cancelar edición") }
+                    }
                 }
             }
         }
@@ -345,7 +399,7 @@ private fun statusColor(status: EquipmentStatus) = when (status) {
 }
 
 @Composable
-private fun SpaceCard(space: Space) {
+private fun SpaceCard(space: Space, onEdit: () -> Unit, onDelete: () -> Unit) {
     OutlinedCard(
         shape = RoundedCornerShape(20.dp),
         colors = CardDefaults.outlinedCardColors(containerColor = Color.White),
@@ -375,6 +429,25 @@ private fun SpaceCard(space: Space) {
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End
+            ) {
+                IconButton(onClick = onEdit) {
+                    Icon(
+                        Icons.Filled.Edit,
+                        contentDescription = "Editar ${space.name}",
+                        tint = MaterialTheme.colorScheme.primary
+                    )
+                }
+                IconButton(onClick = onDelete) {
+                    Icon(
+                        Icons.Filled.Delete,
+                        contentDescription = "Eliminar ${space.name}",
+                        tint = MaterialTheme.colorScheme.error
+                    )
+                }
             }
         }
     }

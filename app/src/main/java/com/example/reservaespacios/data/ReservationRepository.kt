@@ -23,10 +23,14 @@ sealed interface ReservationActionResult {
     data class Failure(val message: String) : ReservationActionResult
 }
 
-/** Contrato para las reservas. Implementaciones: FakeReservationRepository (pruebas) y SqliteReservationRepository (app real). */
+/** Contrato para las reservas. Implementaciones: RemoteReservationRepository (app real) y FakeReservationRepository (pruebas). */
 interface ReservationRepository {
     val reservations: StateFlow<List<Reservation>>
 
+    /** Vuelve a pedir los datos al servidor. Las implementaciones locales no necesitan hacer nada. */
+    suspend fun refresh() {}
+
+    /** Lanza [AppException] si el servidor no pudo registrar la solicitud (sin conexión, reglas del perfil, etc.). */
     suspend fun submit(draft: ReservationDraft): Reservation
 
     /** Aprueba una solicitud pendiente. Falla si el horario choca con una reserva ya aprobada. */
